@@ -44,6 +44,16 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .note{font-size:13px;color:var(--mute);margin-top:22px;max-width:80ch}
 #msg{min-height:1.5em;font-size:14px;color:var(--acc2);margin:0 0 8px}
+#msg.ok{color:var(--ink);font-weight:600}
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;margin:4px 0 6px}
+.q{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.q>span{font-size:14px;font-weight:600;color:var(--mute)}
+.quick .seg button{white-space:nowrap;padding:0 14px;flex:none}
+.auto{display:flex;align-items:center;gap:8px;font-size:15px;min-height:44px;cursor:pointer}
+.auto input{width:20px;height:20px;accent-color:var(--acc)}
+.more{border-top:1px solid var(--line);padding-top:12px}
+.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;color:var(--mute)}
+.more .set{border-top:0;padding-top:8px}
 /* recording screen */
 #rs{position:fixed;inset:0;z-index:10;background:#0e0e11;color:#f3f3f5;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:auto}
 #rs[hidden]{display:none}
@@ -100,6 +110,21 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
   </div>
   <button id="rec" type="button" hidden><i></i><span>録音する</span></button>
 </div>
+<div class="quick" aria-label="変換の設定">
+  <div class="q"><span>録音の種類</span>
+    <div class="seg" id="mode">
+      <button type="button" data-v="poly" aria-pressed="true">和音あり</button>
+      <button type="button" data-v="melody" aria-pressed="false">単音メロディ</button>
+    </div>
+  </div>
+  <div class="q"><span>タイミング</span>
+    <div class="seg" id="timing">
+      <button type="button" data-v="natural" aria-pressed="true">自然のまま</button>
+      <button type="button" data-v="grid" aria-pressed="false">グリッドに揃える</button>
+    </div>
+  </div>
+  <label class="auto"><input id="auto" type="checkbox" checked> 変換したら自動で保存</label>
+</div>
 <p id="msg" role="status"></p>
 
 <div class="stage">
@@ -114,27 +139,21 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
   <button id="save" type="button" class="pri" disabled>MIDI を保存</button>
 </div>
 
-<section class="set" aria-label="変換の設定">
-  <label>録音の種類
-    <div class="seg" id="mode">
-      <button type="button" data-v="poly" aria-pressed="true">和音あり</button>
-      <button type="button" data-v="melody" aria-pressed="false">単音メロディ</button>
-    </div>
-    <small>歌・鼻歌・口笛は「単音メロディ」</small>
-  </label>
+<details class="more">
+<summary>詳しい設定</summary>
+<section class="set" aria-label="詳しい設定">
   <label for="bpm">テンポ (BPM)
     <input id="bpm" type="number" min="30" max="300" step="1" value="120">
-    <small>DAW のプロジェクトと合わせる</small>
+    <small>DAW のプロジェクトと合わせる。録音画面の BPM が自動で入ります</small>
   </label>
-  <label for="quant">クオンタイズ
+  <label for="quant">グリッドの細かさ
     <select id="quant">
-      <option value="0">しない</option>
       <option value="4">4分音符</option>
       <option value="8">8分音符</option>
       <option value="16" selected>16分音符</option>
       <option value="32">32分音符</option>
     </select>
-    <small>音符をグリッドにそろえる</small>
+    <small>「グリッドに揃える」のときに使う</small>
   </label>
   <label for="trans">移調 (半音)
     <input id="trans" type="number" min="-36" max="36" step="1" value="0">
@@ -152,6 +171,14 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
     <input id="minlen" type="range" min="30" max="400" step="10" value="120">
     <small>右ほど短いゴミ音が減る</small>
   </label>
+  <label for="clean">ゴミ音の除去
+    <select id="clean">
+      <option value="std" selected>標準</option>
+      <option value="strong">強め</option>
+      <option value="off">しない</option>
+    </select>
+    <small>弱い雑音・ビブラートで切れた音・一瞬の音・オクターブの読み違いを整理</small>
+  </label>
   <label for="vel">ベロシティ
     <select id="vel">
       <option value="auto" selected>音量から自動</option>
@@ -160,6 +187,7 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
     </select>
   </label>
 </section>
+</details>
 
 <p class="note"><span id="zipnote">claude.ai 上では MIDI は zip に入れて保存されます。展開した .mid を DAW のトラックにドラッグしてください (<a href="https://ethno8133-ship-it.github.io/audio2midi/">公開版</a>や start_web.bat で開くと .mid を直接保存できます)。</span>テンポを DAW と同じにしておくと小節線がそろいます。変換には Spotify の basic-pitch モデル (Apache-2.0) を使っています。単音の歌や楽器は正確ですが、和音や雑音の多い録音では余計な音が混ざることがあります。</p>
 </main>
@@ -266,6 +294,7 @@ async function handle(blob, name) {
     S.raw = { frames, onsets, contours, dur: audio.length / SR };
     setBar(0);
     rebuild();
+    if ($('auto').checked && S.notes.length) saveMidi();
     console.log('inference', Math.round(performance.now() - t0), 'ms');
   } catch (e) {
     setBar(0); $('stat').textContent = '変換できませんでした';
@@ -289,6 +318,56 @@ function toMono(notes) {
   return out;
 }
 
+// ---------- garbage-note cleanup ----------
+const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const CLEAN = { off: null, std: { weak: 0.3, blip: 0.09, gap: 0.08 }, strong: { weak: 0.42, blip: 0.14, gap: 0.12 } };
+
+// pitch from the voice's own contour: middle of the note, ignoring scoops at the ends (bends are 1/3 semitone)
+function truePitch(n) {
+  if (!n.b?.length) return n.p;
+  const k = n.b.length, mid = n.b.slice(Math.floor(k * 0.2), Math.max(Math.floor(k * 0.2) + 1, Math.ceil(k * 0.8)));
+  return n.p + Math.round(median(mid) / 3);
+}
+
+function mergeSame(notes, gap) {           // vibrato / breath splits of one sung note
+  const out = [];
+  for (const n of notes) {
+    const p = out[out.length - 1];
+    if (p && p.p === n.p && n.s - p.e < gap) { p.e = Math.max(p.e, n.e); p.a = Math.max(p.a, n.a); }
+    else out.push({ ...n });
+  }
+  return out;
+}
+
+function cleanVoice(notes, c) {
+  if (!c || !notes.length) return notes;
+  notes = notes.map(n => ({ ...n, p: truePitch(n) })).sort((a, b) => a.s - b.s);
+  const loud = median(notes.map(n => n.a).sort((x, y) => y - x).slice(0, Math.max(1, Math.ceil(notes.length / 2))));
+  notes = notes.filter(n => n.a >= c.weak * loud || n.e - n.s > 0.3);          // breath / room noise
+  notes = mergeSame(notes, c.gap);
+  for (let i = 1; i < notes.length - 1; i++) {                                    // octave slips
+    const [a, n, b] = [notes[i - 1], notes[i], notes[i + 1]];
+    if (n.e - n.s < 0.25 && Math.abs(a.p - b.p) <= 1 && Math.abs(Math.abs(n.p - a.p) - 12) <= 1) n.p = a.p;
+  }
+  notes = mergeSame(notes, c.gap);
+  const out = [];                                                                 // tiny blips: fold into a touching neighbour, else drop
+  notes.forEach((n, i) => {
+    if (n.e - n.s >= c.blip) return out.push(n);
+    const prev = out[out.length - 1], next = notes[i + 1];
+    if (prev && n.s - prev.e < 0.05) prev.e = Math.max(prev.e, n.e);
+    else if (next && next.s - n.e < 0.05) next.s = Math.min(next.s, n.s);
+  });
+  return mergeSame(out, c.gap);
+}
+
+function cleanPoly(notes, c) {
+  if (!c || !notes.length) return notes;
+  const loud = median(notes.map(n => n.a).sort((x, y) => y - x).slice(0, Math.max(1, Math.ceil(notes.length / 2))));
+  const byP = {};
+  for (const n of notes) if (n.a >= c.weak * 0.7 * loud && n.e - n.s >= c.blip * 0.7) (byP[n.p] ||= []).push(n);
+  return Object.values(byP).flatMap(a => mergeSame(a.sort((x, y) => x.s - y.s), c.gap * 0.6));
+}
+
 function rebuild() {
   if (!S.raw) return;
   const melody = S.mode === 'melody';
@@ -297,9 +376,10 @@ function rebuild() {
   let ev = outputToNotesPoly(S.raw.frames, S.raw.onsets, on, fr, minF, true,
     melody ? 1400 : null, melody ? 65 : null, true);
   ev = noteFramesToTime(addPitchBendsToNoteEvents(S.raw.contours, ev));
-  let notes = ev.map(n => ({ s: n.startTimeSeconds, e: n.startTimeSeconds + n.durationSeconds, p: n.pitchMidi, a: n.amplitude }));
-  if (melody) notes = toMono(notes);
-  const bpm = clampBpm(), q = +$('quant').value;
+  let notes = ev.map(n => ({ s: n.startTimeSeconds, e: n.startTimeSeconds + n.durationSeconds, p: n.pitchMidi, a: n.amplitude, b: n.pitchBends }));
+  const cl = CLEAN[$('clean').value];
+  notes = melody ? cleanVoice(toMono(notes), cl) : cleanPoly(notes, cl);
+  const bpm = clampBpm(), q = S.timing === 'grid' ? +$('quant').value : 0;
   if (q) {
     const step = 60 / bpm * 4 / q;
     notes = notes.map(n => { const s = Math.round(n.s / step) * step; return { ...n, s, e: Math.max(s + step, Math.round(n.e / step) * step) }; });
@@ -409,27 +489,32 @@ function zip1(fname, data) {                       // one stored file, UTF-8 nam
   return new Blob([new Uint8Array(loc), nm, data, new Uint8Array(cen), nm, new Uint8Array(end)]);
 }
 const inClaude = !!window.claude?.use;
-$('save').addEventListener('click', async () => {
+const ok = t => { setMsg(t); $('msg').classList.add('ok'); };
+async function saveMidi() {
   if (!S.notes.length) return;
-  const midi = makeMidi(S.notes, clampBpm(), S.name);
+  $('msg').classList.remove('ok');
+  const midi = makeMidi(S.notes, clampBpm(), S.name), fname = S.name + '.mid';
   if (!inClaude) {                                  // own site / localhost: plain .mid download
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([midi], { type: 'audio/midi' }));
-    a.download = S.name + '.mid'; document.body.append(a); a.click(); a.remove();
+    a.download = fname; document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    return;
+    return ok(`✓ ${fname} を保存しました`);
   }
+  if (!dl) dl = await dlP;
   if (!dl) return setMsg('このビューでは保存できません');
   try {
-    await dl.save({ filename: S.name + '_midi.zip', data: zip1(S.name + '.mid', midi) });
-    setMsg('');
+    await dl.save({ filename: S.name + '_midi.zip', data: zip1(fname, midi) });
+    ok(`✓ ${S.name}_midi.zip を保存しました`);
   } catch (e) {
-    if (e?.code === 'declined') return;
-    if (e?.code === 'rate_limited') return setMsg('少し待ってからもう一度押してください');
+    if (e?.code === 'declined') return setMsg('保存をやめました。「MIDI を保存」でいつでも保存できます');
+    if (e?.code === 'rate_limited') return setMsg('少し待ってから「MIDI を保存」を押してください');
     setMsg('このビューでは保存できません。claude.ai でこのページを開いてください');
   }
-});
-if (inClaude) (async () => { try { dl = await window.claude.use('downloads'); } catch { dl = null; } if (!dl) $('save').title = 'このビューでは保存できません'; else if (S.notes.length) $('save').disabled = false; })();
+}
+$('save').addEventListener('click', saveMidi);
+const dlP = inClaude ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
+if (inClaude) dlP.then(d => { dl = d; if (!dl) $('save').title = 'このビューでは保存できません'; else if (S.notes.length) $('save').disabled = false; });
 else $('zipnote').textContent = 'MIDI はそのまま .mid で保存されます。DAW のトラックにドラッグしてください。';
 
 // ---------- recording ----------
@@ -611,13 +696,25 @@ for (const id of ['rsClick', 'rsCnt']) $(id).addEventListener('click', e => { co
 // ---------- settings ----------
 const lbl = () => { $('onsetV').textContent = (+$('onset').value).toFixed(2); $('frameV').textContent = (+$('frame').value).toFixed(2); $('minlenV').textContent = $('minlen').value + ' ms'; };
 lbl();
-for (const id of ['onset', 'frame', 'minlen', 'bpm', 'quant', 'trans', 'vel']) $(id).addEventListener('input', () => { lbl(); stopPlay(); rebuild(); });
-$('mode').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  S.mode = b.dataset.v;
-  for (const x of $('mode').children) x.setAttribute('aria-pressed', x === b);
-  stopPlay(); rebuild();
-});
+for (const id of ['onset', 'frame', 'minlen', 'bpm', 'quant', 'trans', 'vel', 'clean']) $(id).addEventListener('input', () => { lbl(); stopPlay(); rebuild(); });
+// quick choices: remembered in this browser
+const store = { get: k => { try { return localStorage.getItem('a2m.' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('a2m.' + k, v); } catch {} } };
+function pick(group, v, key) {
+  const btns = [...$(group).children], b = btns.find(x => x.dataset.v === v) || btns[0];
+  btns.forEach(x => x.setAttribute('aria-pressed', x === b));
+  S[key] = b.dataset.v; store.set(key, S[key]);
+}
+for (const [group, key] of [['mode', 'mode'], ['timing', 'timing']]) {
+  pick(group, store.get(key), key);
+  $(group).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    pick(group, b.dataset.v, key);
+    stopPlay(); rebuild();
+    if (S.raw) { $('msg').classList.remove('ok'); setMsg('設定を変えました。「MIDI を保存」で保存し直せます'); }
+  });
+}
+if (store.get('auto') === '0') $('auto').checked = false;
+$('auto').addEventListener('change', () => store.set('auto', $('auto').checked ? '1' : '0'));
 window.__a2m = { S, R, makeMidi, zip1, rebuild };
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
