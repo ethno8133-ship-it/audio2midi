@@ -44,7 +44,46 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .note{font-size:13px;color:var(--mute);margin-top:22px;max-width:80ch}
 #msg{min-height:1.5em;font-size:14px;color:var(--acc2);margin:0 0 8px}
-@media(max-width:560px){.src{grid-template-columns:1fr}#rec{min-height:52px;justify-content:center}}
+/* recording screen */
+#rs{position:fixed;inset:0;z-index:10;background:#0e0e11;color:#f3f3f5;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:auto}
+#rs[hidden]{display:none}
+#rs button{background:#1d1d22;border-color:#2e2e36;color:#f3f3f5}
+#rs header{display:flex;align-items:center;gap:12px;padding:14px clamp(16px,4vw,40px)}
+#rs header b{font-size:18px;margin-right:auto}
+#rsState{font-size:14px;color:#a3a3ad;display:flex;align-items:center;gap:8px}
+#rsState i{width:10px;height:10px;border-radius:50%;background:#55555f}
+#rs.rec #rsState i{background:var(--acc);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.rsMid{display:grid;grid-template-rows:auto auto minmax(140px,1fr);gap:14px;padding:0 clamp(16px,4vw,40px);max-width:1240px;width:100%;margin:0 auto}
+.rsTop{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 28px}
+#rsTime{font:600 clamp(48px,11vw,96px)/1 "Archivo",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#rsPos{font:600 clamp(22px,4vw,34px)/1.1 "Archivo",sans-serif;font-variant-numeric:tabular-nums;color:#a3a3ad}
+#rsPos small{display:block;font-size:13px;font-weight:400}
+.beats{display:flex;gap:10px;margin-left:auto}
+.beats span{width:clamp(26px,5vw,40px);aspect-ratio:1;border-radius:50%;background:#26262c;transition:background .06s,transform .06s}
+.beats span.on{background:#f3f3f5;transform:scale(1.12)}
+.beats span.on:first-child{background:var(--acc)}
+.wave{position:relative;background:#16161a;border-radius:16px;overflow:hidden;min-height:140px}
+#rsWave{position:absolute;inset:0;width:100%;height:100%;display:block}
+#rsCount{position:absolute;inset:0;display:grid;place-items:center;font:800 clamp(80px,20vw,180px)/1 "Archivo",sans-serif;color:#fff;pointer-events:none}
+#rsCount[hidden]{display:none}
+.meter{height:10px;border-radius:5px;background:#26262c;overflow:hidden}
+#rsLvl{height:100%;width:0;background:linear-gradient(90deg,#3ddc84 0 70%,#ffcc00 70% 88%,var(--acc) 88%);background-size:var(--mw,100%) 100%}
+#rsHint{font-size:14px;color:#ffcc00;min-height:1.5em;margin:0}
+.rsBot{padding:16px clamp(16px,4vw,40px) 24px;max-width:1240px;width:100%;margin:0 auto;display:grid;gap:16px}
+.rsCtl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.bpmBox{display:flex;align-items:center;gap:6px}
+.bpmBox button{width:44px;padding:0;font-size:20px}
+#rsBpm{width:84px;text-align:center;font:600 22px "Archivo",sans-serif;background:#1d1d22;border:1px solid #2e2e36;color:#f3f3f5;border-radius:10px;min-height:44px}
+.bpmBox span{font-size:13px;color:#a3a3ad}
+#rs .tog[aria-pressed=true]{background:#f3f3f5;color:#111;border-color:#f3f3f5}
+.rsAct{display:flex;justify-content:center;align-items:center;gap:18px}
+#rsGo{width:84px;height:84px;border-radius:50%;padding:0;background:#fff!important;border:0!important;display:grid;place-items:center}
+#rsGo i{width:56px;height:56px;border-radius:50%;background:var(--acc);transition:all .15s}
+#rs.rec #rsGo i,#rs.cnt #rsGo i{width:32px;height:32px;border-radius:6px}
+#rsGo:disabled{opacity:.5}
+.rsAct small{width:120px;font-size:13px;color:#a3a3ad;text-align:center}
+@media(max-width:560px){.src{grid-template-columns:1fr}#rec{min-height:52px;justify-content:center}.beats{margin-left:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -125,6 +164,44 @@ input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
 <p class="note"><span id="zipnote">claude.ai 上では MIDI は zip に入れて保存されます。展開した .mid を DAW のトラックにドラッグしてください (<a href="https://ethno8133-ship-it.github.io/audio2midi/">公開版</a>や start_web.bat で開くと .mid を直接保存できます)。</span>テンポを DAW と同じにしておくと小節線がそろいます。変換には Spotify の basic-pitch モデル (Apache-2.0) を使っています。単音の歌や楽器は正確ですが、和音や雑音の多い録音では余計な音が混ざることがあります。</p>
 </main>
 
+<div id="rs" role="dialog" aria-modal="true" aria-label="録音" hidden>
+  <header>
+    <b>録音</b>
+    <span id="rsState"><i></i><span id="rsStateT">待機中</span></span>
+    <button id="rsClose" type="button">閉じる</button>
+  </header>
+  <div class="rsMid">
+    <div class="rsTop">
+      <div id="rsTime">0:00.0</div>
+      <div id="rsPos">1.1<small>小節 . 拍</small></div>
+      <div class="beats" id="rsBeats"><span></span><span></span><span></span><span></span></div>
+    </div>
+    <div>
+      <div class="meter"><div id="rsLvl"></div></div>
+      <p id="rsHint"></p>
+    </div>
+    <div class="wave"><canvas id="rsWave"></canvas><div id="rsCount" hidden></div></div>
+  </div>
+  <div class="rsBot">
+    <div class="rsCtl">
+      <div class="bpmBox">
+        <button id="rsDown" type="button" aria-label="テンポを下げる">−</button>
+        <input id="rsBpm" type="number" min="30" max="300" step="1" value="120" aria-label="BPM">
+        <button id="rsUp" type="button" aria-label="テンポを上げる">+</button>
+        <span>BPM</span>
+      </div>
+      <button id="rsTap" type="button">タップ</button>
+      <button id="rsClick" class="tog" type="button" aria-pressed="true">クリック音</button>
+      <button id="rsCnt" class="tog" type="button" aria-pressed="true">カウント 1小節</button>
+    </div>
+    <div class="rsAct">
+      <small id="rsL">ヘッドホンを使うとクリック音が録音に入りません</small>
+      <button id="rsGo" type="button" aria-label="録音開始"><i></i></button>
+      <small id="rsR">録音の1拍目が MIDI の1小節目になります</small>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
 <script type="module">
 import { BasicPitch } from './bp/inference.js';
@@ -179,7 +256,7 @@ async function handle(blob, name) {
   S.name = (name || 'recording').replace(/\.[^.]+$/, '') || 'recording';
   try {
     $('stat').textContent = '音声を読み込み中… (初回は準備に十数秒かかります)'; setBar(0);
-    const audio = await decode(blob);
+    const audio = blob instanceof Float32Array ? blob : await decode(blob);
     if (audio.length < SR * 0.2) throw new Error('音声が短すぎます');
     const frames = [], onsets = [], contours = [];
     const t0 = performance.now();
@@ -356,30 +433,180 @@ if (inClaude) (async () => { try { dl = await window.claude.use('downloads'); } 
 else $('zipnote').textContent = 'MIDI はそのまま .mid で保存されます。DAW のトラックにドラッグしてください。';
 
 // ---------- recording ----------
-let mr = null, chunks = [];
-if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('rec').hidden = false;
-$('rec').addEventListener('click', async () => {
-  if (mr) { mr.stop(); return; }
+// Raw PCM is captured with a ScriptProcessor so every sample has a known time on the
+// AudioContext clock; that lets the take be trimmed to start exactly on beat 1.
+const R = { state: 'off', chunks: [], hist: [], taps: [] };
+const rs = $('rs'), wave = $('rsWave');
+const AC = window.AudioContext || window.webkitAudioContext;
+if (navigator.mediaDevices?.getUserMedia && AC) $('rec').hidden = false;
+const rsBpm = () => Math.min(300, Math.max(30, Math.round(+$('rsBpm').value || 120)));
+const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+
+function setState(s) {
+  R.state = s;
+  rs.classList.toggle('rec', s === 'rec'); rs.classList.toggle('cnt', s === 'cnt');
+  $('rsStateT').textContent = { ready: '待機中', cnt: 'カウント中', rec: '録音中' }[s] || '';
+  $('rsGo').setAttribute('aria-label', s === 'ready' ? '録音開始' : s === 'cnt' ? 'やめる' : '停止して変換');
+  for (const id of ['rsDown', 'rsUp', 'rsTap', 'rsBpm', 'rsCnt']) $(id).disabled = s !== 'ready';
+  $('rsCount').hidden = s !== 'cnt';
+  $('rsL').textContent = s === 'rec' ? '■ を押すと止めて変換します' : 'ヘッドホンを使うとクリック音が録音に入りません';
+}
+
+async function openRec() {
+  if (S.busy) return;
+  if (!ready) { setMsg('モデルの読み込みが終わるまでお待ちください'); return; }
+  stopPlay(); setMsg('');
+  $('rsBpm').value = clampBpm();
+  let ac;
+  try { ac = new AC(); } catch { setMsg('このブラウザでは録音できません'); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    chunks = []; mr = new MediaRecorder(stream);
-    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-    mr.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      $('rec').classList.remove('on'); $('rec').querySelector('span').textContent = '録音する';
-      const blob = new Blob(chunks, { type: mr.mimeType }); mr = null;
-      const d = new Date(), z = n => String(n).padStart(2, '0');
-      handle(blob, `rec_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`);
+    await ac.resume();
+    const src = ac.createMediaStreamSource(stream), an = ac.createAnalyser();
+    an.fftSize = 2048; src.connect(an);
+    const proc = ac.createScriptProcessor(1024, 1, 1), mute = ac.createGain();
+    mute.gain.value = 0; src.connect(proc); proc.connect(mute).connect(ac.destination);
+    Object.assign(R, { ac, stream, an, proc, anchor: null, total: 0, chunks: [], hist: [], buf: new Float32Array(an.fftSize), lastBeat: -1, loud: 0 });
+    proc.onaudioprocess = e => {
+      const d = e.inputBuffer.getChannelData(0);
+      if (R.anchor === null) R.anchor = ac.currentTime - d.length / ac.sampleRate;
+      if (R.state === 'cnt' || R.state === 'rec') R.chunks.push({ i: R.total, d: new Float32Array(d) });
+      R.total += d.length;
     };
-    mr.start();
-    $('rec').classList.add('on'); $('rec').querySelector('span').textContent = '録音を止めて変換';
-    setMsg('録音中…');
+    rs.hidden = false; setState('ready'); $('rsGo').focus();
+    $('rsHint').textContent = '声や楽器を鳴らすとメーターと波形が動きます';
+    R.raf = requestAnimationFrame(frame);
   } catch (e) {
-    mr = null;
+    try { ac.close(); } catch {}
     setMsg(e?.name === 'NotFoundError' ? 'マイクが見つかりません' : 'マイクを使えませんでした。録音したファイルを入れてください');
     if (e?.name === 'NotAllowedError') $('rec').hidden = true;
   }
+}
+
+function closeRec() {
+  clearInterval(R.timer); cancelAnimationFrame(R.raf);
+  R.stream?.getTracks().forEach(t => t.stop());
+  try { R.proc.onaudioprocess = null; R.ac?.close(); } catch {}
+  Object.assign(R, { state: 'off', chunks: [], ac: null, stream: null });
+  rs.hidden = true; $('rec').focus();
+}
+
+function click(t, strong) {
+  const ac = R.ac, o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.value = strong ? 1760 : 1175;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(strong ? 0.6 : 0.35, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.06);
+}
+
+function startTake() {
+  const ac = R.ac, beat = 60 / rsBpm(), count = $('rsCnt').getAttribute('aria-pressed') === 'true';
+  // what the player hears is late by the output latency; their sound reaches us late by the input path too
+  const lat = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+  Object.assign(R, { beat, t0: ac.currentTime + 0.15, chunks: [], lat });
+  R.recStart = R.t0 + (count ? 4 * beat : 0);
+  R.next = R.t0; R.n = 0;
+  const sched = () => {
+    while (R.next < ac.currentTime + 0.12) {
+      if ($('rsClick').getAttribute('aria-pressed') === 'true') click(R.next, R.n % 4 === 0);
+      R.next += beat; R.n++;
+    }
+  };
+  sched(); R.timer = setInterval(sched, 25);
+  setState(count ? 'cnt' : 'rec');
+  $('rsHint').textContent = '';
+}
+
+async function finishTake() {
+  clearInterval(R.timer);
+  const ac = R.ac, sr = ac.sampleRate, from = Math.round((R.recStart + R.lat - R.anchor) * sr);
+  const len = R.chunks.reduce((a, c) => a + c.d.length, 0);
+  const all = new Float32Array(len); let o = 0, first = R.chunks[0]?.i ?? 0;
+  for (const c of R.chunks) { all.set(c.d, o); o += c.d.length; }
+  const pcm = all.subarray(Math.max(0, from - first));
+  const bpm = rsBpm();
+  closeRec();
+  if (pcm.length < sr * 0.3) { setMsg('録音が短すぎます'); return; }
+  $('bpm').value = bpm;
+  const off = new OfflineAudioContext(1, Math.ceil(pcm.length * SR / sr), SR);
+  const b = off.createBuffer(1, pcm.length, sr); b.copyToChannel(pcm, 0);
+  const s = off.createBufferSource(); s.buffer = b; s.connect(off.destination); s.start();
+  const out = (await off.startRendering()).getChannelData(0);
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  handle(out, `rec_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}_${bpm}bpm`);
+}
+
+function frame() {
+  if (R.state === 'off') return;
+  R.raf = requestAnimationFrame(frame);
+  const ac = R.ac, now = ac.currentTime;
+  R.an.getFloatTimeDomainData(R.buf);
+  let pk = 0; for (const v of R.buf) pk = Math.max(pk, Math.abs(v));
+  const lvl = Math.min(1, Math.max(0, (20 * Math.log10(pk + 1e-6) + 54) / 54));
+  $('rsLvl').style.width = (lvl * 100).toFixed(1) + '%';
+  $('rsLvl').style.setProperty('--mw', lvl > 0.01 ? (100 / lvl).toFixed(1) + '%' : '100%');
+  if (pk > 0.02) R.loud = now;
+  // beats and clock
+  let beatNow = -1, mark = 0;
+  if (R.state === 'cnt' || R.state === 'rec') {
+    const k = Math.floor((now - R.t0) / R.beat);
+    if (k >= 0) {
+      const into = now - R.t0 - k * R.beat;
+      beatNow = into < Math.min(0.15, R.beat * 0.5) ? k % 4 : -1;
+      if (k !== R.lastBeat) { mark = k % 4 === 0 ? 2 : 1; R.lastBeat = k; }
+    }
+    if (R.state === 'cnt') {
+      if (now >= R.recStart) setState('rec');
+      else $('rsCount').textContent = Math.max(1, k + 1);
+    }
+    const t = now - R.recStart;
+    $('rsTime').textContent = fmt(t);
+    const m = Math.max(0, Math.floor(t / R.beat));
+    $('rsPos').firstChild.textContent = t < 0 ? '0.' + (Math.max(0, k) % 4 + 1) : `${Math.floor(m / 4) + 1}.${m % 4 + 1}`;
+  }
+  [...$('rsBeats').children].forEach((el, i) => el.classList.toggle('on', i === beatNow));
+  // hints
+  if (pk > 0.98) { $('rsHint').textContent = '音が大きすぎて割れています。マイクから少し離れてください'; R.hintAt = now; }
+  else if (R.state === 'rec' && now - R.recStart > 3 && now - R.loud > 2.5) { $('rsHint').textContent = '音が小さいようです。マイクに近づいてください'; R.hintAt = now; }
+  else if (R.hintAt && now - R.hintAt > 2) { $('rsHint').textContent = ''; R.hintAt = 0; }
+  if (R.state === 'rec' && now - R.recStart > 600) finishTake();   // 10 min cap
+  // waveform: newest on the right, like a voice recorder
+  R.hist.push({ v: pk, s: R.state, m: mark });
+  const rc = wave.getBoundingClientRect(), dpr = devicePixelRatio || 1, W = rc.width, H = rc.height;
+  if (wave.width !== Math.round(W * dpr) || wave.height !== Math.round(H * dpr)) { wave.width = Math.round(W * dpr); wave.height = Math.round(H * dpr); }
+  const g = wave.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const step = 4, max = Math.ceil(W / step) + 1;
+  if (R.hist.length > max) R.hist.splice(0, R.hist.length - max);
+  g.fillStyle = '#2a2a31'; g.fillRect(0, H / 2, W, 1);
+  R.hist.forEach((h, i) => {
+    const x = W - (R.hist.length - i) * step;
+    if (h.m) { g.fillStyle = h.m === 2 ? 'rgba(255,255,255,.28)' : 'rgba(255,255,255,.09)'; g.fillRect(x, 0, 1, H); }
+    const bh = Math.max(2, Math.sqrt(h.v) * H * 0.9);
+    g.fillStyle = h.s === 'rec' ? '#ff3b30' : '#6b6b76';
+    g.fillRect(x, (H - bh) / 2, step - 1.5, bh);
+  });
+}
+
+$('rec').addEventListener('click', openRec);
+$('rsClose').addEventListener('click', closeRec);
+$('rsGo').addEventListener('click', () => {
+  if (R.state === 'ready') startTake();
+  else if (R.state === 'cnt') { clearInterval(R.timer); setState('ready'); $('rsTime').textContent = '0:00.0'; }
+  else if (R.state === 'rec') finishTake();
 });
+rs.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && R.state !== 'rec') closeRec();
+  if (e.key === ' ' && e.target === rs) { e.preventDefault(); $('rsGo').click(); }
+});
+const nudge = d => { $('rsBpm').value = Math.min(300, Math.max(30, rsBpm() + d)); };
+$('rsDown').addEventListener('click', () => nudge(-1));
+$('rsUp').addEventListener('click', () => nudge(1));
+$('rsTap').addEventListener('click', () => {
+  const t = performance.now();
+  R.taps = R.taps.filter(x => t - x < 2500); R.taps.push(t);
+  if (R.taps.length >= 2) { const iv = (R.taps.at(-1) - R.taps[0]) / (R.taps.length - 1); $('rsBpm').value = Math.round(60000 / iv); }
+});
+for (const id of ['rsClick', 'rsCnt']) $(id).addEventListener('click', e => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
 
 // ---------- settings ----------
 const lbl = () => { $('onsetV').textContent = (+$('onset').value).toFixed(2); $('frameV').textContent = (+$('frame').value).toFixed(2); $('minlenV').textContent = $('minlen').value + ' ms'; };
@@ -391,7 +618,7 @@ $('mode').addEventListener('click', e => {
   for (const x of $('mode').children) x.setAttribute('aria-pressed', x === b);
   stopPlay(); rebuild();
 });
-window.__a2m = { S, makeMidi, zip1, rebuild };
+window.__a2m = { S, R, makeMidi, zip1, rebuild };
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
