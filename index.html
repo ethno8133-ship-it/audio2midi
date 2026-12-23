@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>録音をMIDIに</title>
+<meta name="claude:search" content="録音した音声ファイルやその場で録った鼻歌・楽器の音を、ブラウザ内で MIDI に変換するツール。ファイルをドロップするかマイクで録音すると、ピアノロールに音符が表示され、テンポやクオンタイズを調整して DAW 用の MIDI を保存できる。audio to MIDI、採譜、音程検出、pitch detection とも呼ばれる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121214);--ink:light-dark(#111114,#f1f1f3);--mute:light-dark(#5d5d66,#a3a3ad);--line:light-dark(#e3e3e8,#2c2c32);--panel:light-dark(#f4f4f6,#1b1b1f);--roll:light-dark(#16161a,#0b0b0d);--acc:#ff3b30;--acc2:light-dark(#d92a20,#ff5b52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px clamp(16px,4vw,40px) 48px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:800;letter-spacing:-.01em}
+.lead{color:var(--mute);margin:0 0 22px;max-width:70ch}
+.src{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;margin-bottom:14px}
+#drop{border:2px dashed var(--line);border-radius:14px;padding:18px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;cursor:pointer;background:var(--panel);transition:border-color .15s}
+#drop.over,#drop:focus-visible{border-color:var(--acc);outline:none}
+#drop b{font-size:17px}#drop span{color:var(--mute);font-size:14px}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+#rec{display:flex;align-items:center;gap:10px;height:100%;padding:0 22px;border-radius:14px}
+#rec i{width:14px;height:14px;border-radius:50%;background:var(--acc);display:inline-block}
+#rec.on{background:var(--acc);color:#fff;border-color:var(--acc)}#rec.on i{background:#fff;border-radius:3px}
+.stage{background:var(--roll);border-radius:16px;overflow:hidden;position:relative}
+#roll{display:block;width:100%;height:clamp(260px,42vh,420px)}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#8a8a94;text-align:center;padding:20px;font-size:15px}
+#empty[hidden]{display:none}
+#bar{position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--acc);transition:width .2s}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0 22px}
+#stat{color:var(--mute);font-size:14px;margin-right:auto}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px 18px;border-top:1px solid var(--line);padding-top:20px}
+label{display:grid;gap:6px;font-size:14px;font-weight:600}
+label small{font-weight:400;color:var(--mute);font-size:13px}
+select,input[type=number]{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px;width:100%}
+input[type=range]{accent-color:var(--acc);width:100%;min-height:28px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;font-weight:600;padding:0 8px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.note{font-size:13px;color:var(--mute);margin-top:22px;max-width:80ch}
+#msg{min-height:1.5em;font-size:14px;color:var(--acc2);margin:0 0 8px}
+@media(max-width:560px){.src{grid-template-columns:1fr}#rec{min-height:52px;justify-content:center}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>録音をMIDIに</h1>
+<p class="lead">音声ファイルを入れるか、その場で録音してください。音程を読み取り、DAW に読み込める MIDI にします。変換はこのブラウザの中だけで行い、音声はどこにも送信しません。</p>
+
+<div class="src">
+  <div id="drop" tabindex="0" role="button" aria-label="音声ファイルを選ぶ">
+    <button class="pri" type="button" tabindex="-1">ファイルを選ぶ</button>
+    <div><b>またはここにドロップ</b><br><span>wav・mp3・m4a・flac・ogg など</span></div>
+    <input id="file" type="file" accept="audio/*,.m4a,.mp3,.wav,.flac,.ogg,.aac" hidden>
+  </div>
+  <button id="rec" type="button" hidden><i></i><span>録音する</span></button>
+</div>
+<p id="msg" role="status"></p>
+
+<div class="stage">
+  <canvas id="roll"></canvas>
+  <div id="empty">ここにピアノロールが表示されます</div>
+  <div id="bar"></div>
+</div>
+
+<div class="tools">
+  <span id="stat">モデルを読み込み中…</span>
+  <button id="play" type="button" disabled>▶ 試聴</button>
+  <button id="save" type="button" class="pri" disabled>MIDI を保存</button>
+</div>
+
+<section class="set" aria-label="変換の設定">
+  <label>録音の種類
+    <div class="seg" id="mode">
+      <button type="button" data-v="poly" aria-pressed="true">和音あり</button>
+      <button type="button" data-v="melody" aria-pressed="false">単音メロディ</button>
+    </div>
+    <small>歌・鼻歌・口笛は「単音メロディ」</small>
+  </label>
+  <label for="bpm">テンポ (BPM)
+    <input id="bpm" type="number" min="30" max="300" step="1" value="120">
+    <small>DAW のプロジェクトと合わせる</small>
+  </label>
+  <label for="quant">クオンタイズ
+    <select id="quant">
+      <option value="0">しない</option>
+      <option value="4">4分音符</option>
+      <option value="8">8分音符</option>
+      <option value="16" selected>16分音符</option>
+      <option value="32">32分音符</option>
+    </select>
+    <small>音符をグリッドにそろえる</small>
+  </label>
+  <label for="trans">移調 (半音)
+    <input id="trans" type="number" min="-36" max="36" step="1" value="0">
+    <small>-12 で1オクターブ下</small>
+  </label>
+  <label for="onset">発音の感度 <small id="onsetV"></small>
+    <input id="onset" type="range" min="0.1" max="0.9" step="0.05" value="0.5">
+    <small>左ほど音が増え、右ほど余計な音が減る</small>
+  </label>
+  <label for="frame">持続の感度 <small id="frameV"></small>
+    <input id="frame" type="range" min="0.1" max="0.9" step="0.05" value="0.3">
+    <small>左ほど音が長く・多くなる</small>
+  </label>
+  <label for="minlen">最短の音 <small id="minlenV"></small>
+    <input id="minlen" type="range" min="30" max="400" step="10" value="120">
+    <small>右ほど短いゴミ音が減る</small>
+  </label>
+  <label for="vel">ベロシティ
+    <select id="vel">
+      <option value="auto" selected>音量から自動</option>
+      <option value="100">100 で固定</option>
+      <option value="80">80 で固定</option>
+    </select>
+  </label>
+</section>
+
+<p class="note"><span id="zipnote">claude.ai 上では MIDI は zip に入れて保存されます。展開した .mid を DAW のトラックにドラッグしてください (start_web.bat で開くと .mid を直接保存できます)。</span>テンポを DAW と同じにしておくと小節線がそろいます。変換には Spotify の basic-pitch モデル (Apache-2.0) を使っています。単音の歌や楽器は正確ですが、和音や雑音の多い録音では余計な音が混ざることがあります。</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.21.0/dist/tf.min.js"></script>
+<script type="module">
+import { BasicPitch } from './bp/inference.js';
+import { outputToNotesPoly, addPitchBendsToNoteEvents, noteFramesToTime } from './bp/toMidi.js';
+
+const $ = id => document.getElementById(id);
+const FPS = 86, SR = 22050;
+const S = { raw: null, notes: [], name: 'recording', mode: 'poly', busy: false };
+let bp = null, ready = false, dl = null;
+
+const setMsg = t => { $('msg').textContent = t || ''; };
+const setBar = p => { $('bar').style.width = (p * 100).toFixed(1) + '%'; };
+
+// ---------- model ----------
+(async () => {
+  try {
+    if (!window.tf) throw new Error('TensorFlow.js を読み込めませんでした');
+    try { await tf.setBackend('webgl'); } catch { await tf.setBackend('cpu'); }
+    await tf.ready();
+    bp = new BasicPitch('model/model.json');
+    await bp.model;
+    ready = true;
+    $('stat').textContent = '準備ができました。音声を入れてください';
+  } catch (e) {
+    $('stat').textContent = 'モデルを読み込めませんでした';
+    setMsg(String(e.message || e));
+  }
+})();
+
+// ---------- input ----------
+const drop = $('drop'), file = $('file');
+drop.addEventListener('click', () => file.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+file.addEventListener('change', () => { if (file.files[0]) handle(file.files[0], file.files[0].name); file.value = ''; });
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handle(f, f.name); });
+
+async function decode(blob) {
+  const buf = await blob.arrayBuffer();
+  const ctx = new OfflineAudioContext(1, 1, SR);
+  const ab = await ctx.decodeAudioData(buf);          // resampled to 22050 Hz
+  const n = ab.length, ch = ab.numberOfChannels, out = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / ch; }
+  return out;
+}
+
+async function handle(blob, name) {
+  if (S.busy) return;
+  if (!ready) { setMsg('モデルの読み込みが終わるまでお待ちください'); return; }
+  S.busy = true; stopPlay(); setMsg(''); $('save').disabled = $('play').disabled = true;
+  S.name = (name || 'recording').replace(/\.[^.]+$/, '') || 'recording';
+  try {
+    $('stat').textContent = '音声を読み込み中… (初回は準備に十数秒かかります)'; setBar(0);
+    const audio = await decode(blob);
+    if (audio.length < SR * 0.2) throw new Error('音声が短すぎます');
+    const frames = [], onsets = [], contours = [];
+    const t0 = performance.now();
+    await bp.evaluateModel(audio,
+      (f, o, c) => { frames.push(...f); onsets.push(...o); contours.push(...c); },
+      p => { setBar(p); $('stat').textContent = `解析中… ${Math.round(p * 100)}%`; });
+    S.raw = { frames, onsets, contours, dur: audio.length / SR };
+    setBar(0);
+    rebuild();
+    console.log('inference', Math.round(performance.now() - t0), 'ms');
+  } catch (e) {
+    setBar(0); $('stat').textContent = '変換できませんでした';
+    setMsg('この音声は読み込めませんでした: ' + (e.message || e));
+  } finally { S.busy = false; }
+}
+
+// ---------- notes ----------
+function toMono(notes) {
+  notes = [...notes].sort((a, b) => a.s - b.s);
+  const out = [];
+  for (let n of notes) {
+    n = { ...n };
+    const p = out[out.length - 1];
+    if (p && n.s < p.e) {
+      if (n.a > p.a) { if (n.s - p.s < 0.05) out.pop(); else p.e = n.s; }
+      else { if (n.e <= p.e) continue; n.s = p.e; }
+    }
+    if (n.e - n.s >= 0.05) out.push(n);
+  }
+  return out;
+}
+
+function rebuild() {
+  if (!S.raw) return;
+  const melody = S.mode === 'melody';
+  const on = +$('onset').value, fr = +$('frame').value;
+  const minF = Math.max(2, Math.round(+$('minlen').value / 1000 * FPS));
+  let ev = outputToNotesPoly(S.raw.frames, S.raw.onsets, on, fr, minF, true,
+    melody ? 1400 : null, melody ? 65 : null, true);
+  ev = noteFramesToTime(addPitchBendsToNoteEvents(S.raw.contours, ev));
+  let notes = ev.map(n => ({ s: n.startTimeSeconds, e: n.startTimeSeconds + n.durationSeconds, p: n.pitchMidi, a: n.amplitude }));
+  if (melody) notes = toMono(notes);
+  const bpm = clampBpm(), q = +$('quant').value;
+  if (q) {
+    const step = 60 / bpm * 4 / q;
+    notes = notes.map(n => { const s = Math.round(n.s / step) * step; return { ...n, s, e: Math.max(s + step, Math.round(n.e / step) * step) }; });
+    if (melody) notes = toMono(notes);
+  }
+  const tr = Math.round(+$('trans').value || 0);
+  S.notes = notes.map(n => ({ ...n, p: n.p + tr })).filter(n => n.p >= 0 && n.p <= 127).sort((a, b) => a.s - b.s || a.p - b.p);
+  const c = S.notes.length;
+  $('stat').textContent = c ? `${c} 音 · ${S.raw.dur.toFixed(1)} 秒 · ${bpm} BPM` : '音符が見つかりませんでした。感度を左に動かしてみてください';
+  $('save').disabled = !c || (inClaude && !dl); $('play').disabled = !c;
+  $('empty').hidden = true;
+  draw();
+}
+const clampBpm = () => Math.min(300, Math.max(30, Math.round(+$('bpm').value || 120)));
+
+// ---------- piano roll ----------
+const cv = $('roll'); let head = -1;
+function draw() {
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = r.width, H = r.height, L = 34;
+  g.clearRect(0, 0, W, H);
+  if (!S.raw) return;
+  const ps = S.notes.map(n => n.p);
+  const lo = (ps.length ? Math.min(...ps) : 60) - 3, hi = (ps.length ? Math.max(...ps) : 72) + 3;
+  const span = hi - lo + 1, rh = (H - 8) / span;
+  const dur = Math.max(S.raw.dur, ...S.notes.map(n => n.e)), xs = (W - L - 8) / dur;
+  const y = p => 4 + (hi - p) * rh, x = t => L + t * xs;
+  for (let p = lo; p <= hi; p++) {               // rows: black keys darker
+    const k = [1, 3, 6, 8, 10].includes(((p % 12) + 12) % 12);
+    g.fillStyle = k ? '#101013' : '#1c1c21'; g.fillRect(L, y(p), W - L, rh);
+    if (p % 12 === 0) { g.fillStyle = '#8a8a94'; g.font = '11px Archivo, sans-serif'; g.fillText('C' + (p / 12 - 1), 4, y(p) + rh - 2); g.fillStyle = '#2e2e35'; g.fillRect(L, y(p) + rh - 1, W - L, 1); }
+  }
+  const beat = 60 / clampBpm();                    // beat / bar lines
+  for (let i = 0, t = 0; t <= dur; i++, t = i * beat) {
+    g.fillStyle = i % 4 ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.2)';
+    g.fillRect(Math.round(x(t)), 0, 1, H);
+  }
+  for (const n of S.notes) {
+    g.fillStyle = `rgba(255,59,48,${0.45 + 0.55 * Math.min(1, n.a * 1.4)})`;
+    g.fillRect(x(n.s), y(n.p) + 1, Math.max(2, (n.e - n.s) * xs - 1), Math.max(2, rh - 2));
+  }
+  if (head >= 0) { g.fillStyle = '#fff'; g.fillRect(x(head), 0, 2, H); }
+}
+const ro = new ResizeObserver(draw); ro.observe(cv);
+
+// ---------- preview playback ----------
+let ac = null, playing = null;
+function stopPlay() {
+  if (!playing) return;
+  playing.oscs.forEach(o => { try { o.stop(); } catch {} });
+  cancelAnimationFrame(playing.raf); playing = null; head = -1;
+  $('play').textContent = '▶ 試聴'; draw();
+}
+$('play').addEventListener('click', async () => {
+  if (playing) return stopPlay();
+  try { ac = ac || new AudioContext(); await ac.resume(); } catch { setMsg('このブラウザでは試聴できません'); return; }
+  const t0 = ac.currentTime + 0.1, oscs = [], master = ac.createGain();
+  master.gain.value = 0.18; master.connect(ac.destination);
+  for (const n of S.notes) {
+    const o = ac.createOscillator(), v = ac.createGain(), a = t0 + n.s, b = t0 + n.e;
+    o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((n.p - 69) / 12);
+    const amp = 0.3 + 0.7 * Math.min(1, n.a * 1.4);
+    v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(amp, a + 0.01);
+    v.gain.setTargetAtTime(0, Math.max(a + 0.02, b - 0.03), 0.02);
+    o.connect(v).connect(master); o.start(a); o.stop(b + 0.2); oscs.push(o);
+  }
+  const end = Math.max(...S.notes.map(n => n.e));
+  playing = { oscs, raf: 0 };
+  $('play').textContent = '■ 停止';
+  const tick = () => { if (!playing) return; head = ac.currentTime - t0; if (head > end + 0.2) return stopPlay(); draw(); playing.raf = requestAnimationFrame(tick); };
+  tick();
+});
+
+// ---------- MIDI + zip ----------
+function vlq(n) { const b = [n & 127]; while ((n >>= 7)) b.unshift((n & 127) | 128); return b; }
+function makeMidi(notes, bpm, name) {
+  const PPQ = 480, tk = s => Math.round(s * bpm / 60 * PPQ), ev = [];
+  const fixed = $('vel').value === 'auto' ? 0 : +$('vel').value;
+  for (const n of notes) {
+    const vel = fixed || Math.max(30, Math.min(127, Math.round(n.a * 127)));
+    const a = tk(n.s), b = Math.max(a + 1, tk(n.e));
+    ev.push([a, 1, [0x90, n.p, vel]], [b, 0, [0x80, n.p, 0]]);
+  }
+  ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const us = Math.round(60e6 / bpm), nm = [...new TextEncoder().encode(name)].slice(0, 120);
+  const d = [0, 0xff, 0x03, ...vlq(nm.length), ...nm,
+    0, 0xff, 0x51, 3, us >> 16 & 255, us >> 8 & 255, us & 255,
+    0, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0xc0, 0];
+  let last = 0;
+  for (const [t, , m] of ev) { d.push(...vlq(t - last), ...m); last = t; }
+  d.push(0, 0xff, 0x2f, 0);
+  const L = d.length;
+  return new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, PPQ >> 8, PPQ & 255,
+    0x4d, 0x54, 0x72, 0x6b, L >>> 24 & 255, L >> 16 & 255, L >> 8 & 255, L & 255, ...d]);
+}
+const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(u) { let c = ~0; for (const b of u) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; }
+function zip1(fname, data) {                       // one stored file, UTF-8 name
+  const nm = new TextEncoder().encode(fname), crc = crc32(data), sz = data.length;
+  const le = (n, k) => Array.from({ length: k }, (_, i) => n >>> (8 * i) & 255);
+  const loc = [0x50, 0x4b, 3, 4, ...le(20, 2), ...le(0x800, 2), 0, 0, 0, 0, 0x21, 0, ...le(crc, 4), ...le(sz, 4), ...le(sz, 4), ...le(nm.length, 2), 0, 0];
+  const cen = [0x50, 0x4b, 1, 2, ...le(20, 2), ...le(20, 2), ...le(0x800, 2), 0, 0, 0, 0, 0x21, 0, ...le(crc, 4), ...le(sz, 4), ...le(sz, 4), ...le(nm.length, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const off = loc.length + nm.length + sz, cl = cen.length + nm.length;
+  const end = [0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, ...le(cl, 4), ...le(off, 4), 0, 0];
+  return new Blob([new Uint8Array(loc), nm, data, new Uint8Array(cen), nm, new Uint8Array(end)]);
+}
+const inClaude = !!window.claude?.use;
+$('save').addEventListener('click', async () => {
+  if (!S.notes.length) return;
+  const midi = makeMidi(S.notes, clampBpm(), S.name);
+  if (!inClaude) {                                  // own site / localhost: plain .mid download
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([midi], { type: 'audio/midi' }));
+    a.download = S.name + '.mid'; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return;
+  }
+  if (!dl) return setMsg('このビューでは保存できません');
+  try {
+    await dl.save({ filename: S.name + '_midi.zip', data: zip1(S.name + '.mid', midi) });
+    setMsg('');
+  } catch (e) {
+    if (e?.code === 'declined') return;
+    if (e?.code === 'rate_limited') return setMsg('少し待ってからもう一度押してください');
+    setMsg('このビューでは保存できません。claude.ai でこのページを開いてください');
+  }
+});
+if (inClaude) (async () => { try { dl = await window.claude.use('downloads'); } catch { dl = null; } if (!dl) $('save').title = 'このビューでは保存できません'; else if (S.notes.length) $('save').disabled = false; })();
+else $('zipnote').textContent = 'MIDI はそのまま .mid で保存されます。DAW のトラックにドラッグしてください。';
+
+// ---------- recording ----------
+let mr = null, chunks = [];
+if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) $('rec').hidden = false;
+$('rec').addEventListener('click', async () => {
+  if (mr) { mr.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    chunks = []; mr = new MediaRecorder(stream);
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      $('rec').classList.remove('on'); $('rec').querySelector('span').textContent = '録音する';
+      const blob = new Blob(chunks, { type: mr.mimeType }); mr = null;
+      const d = new Date(), z = n => String(n).padStart(2, '0');
+      handle(blob, `rec_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`);
+    };
+    mr.start();
+    $('rec').classList.add('on'); $('rec').querySelector('span').textContent = '録音を止めて変換';
+    setMsg('録音中…');
+  } catch (e) {
+    mr = null;
+    setMsg(e?.name === 'NotFoundError' ? 'マイクが見つかりません' : 'マイクを使えませんでした。録音したファイルを入れてください');
+    if (e?.name === 'NotAllowedError') $('rec').hidden = true;
+  }
+});
+
+// ---------- settings ----------
+const lbl = () => { $('onsetV').textContent = (+$('onset').value).toFixed(2); $('frameV').textContent = (+$('frame').value).toFixed(2); $('minlenV').textContent = $('minlen').value + ' ms'; };
+lbl();
+for (const id of ['onset', 'frame', 'minlen', 'bpm', 'quant', 'trans', 'vel']) $(id).addEventListener('input', () => { lbl(); stopPlay(); rebuild(); });
+$('mode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.mode = b.dataset.v;
+  for (const x of $('mode').children) x.setAttribute('aria-pressed', x === b);
+  stopPlay(); rebuild();
+});
+window.__a2m = { S, makeMidi, zip1, rebuild };
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
